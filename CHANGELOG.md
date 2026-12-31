@@ -1,5 +1,16 @@
 # 变更日志
 
+## [1.2.0] - 2026-12-31
+
+### 新增
+
+- **开启盲盒（能量开 Buddy 盲盒）**：`growth.js` 新增 `handleBlindBox`。
+  - 查询 `/activity/growth/buddy/quota` 获取能量余额、单次消耗与可开次数；
+  - 猫猫在家（`idle`）且 `affordable > 0` 时调用 `/activity/growth/buddy/open`（`count=min(affordable, max_open_count)`，携带 `client_token` 幂等）；
+  - 汇报获得的 Buddy 名称与稀有度，能量不足或旅行中自动跳过；
+  - 调整执行顺序为：旅行领奖 → 开盲盒 → 派出旅行 → 连登兑换 → 抽奖。
+- `daily.sh`、`SKILL.md`、`README.md` 同步加入盲盒说明，版本号升至 `1.2.0`。
+
 ## [1.0.3] - 2026-08-12
 
 ### 修复

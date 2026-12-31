@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * WorkBuddy 成长计划自动化：派猫猫旅行 / 连登奖励兑换 / 抽奖
+ * WorkBuddy 成长计划自动化：派猫猫旅行 / 开启盲盒 / 连登奖励兑换 / 抽奖
  *
  * 复用 decrypt-token.js 读取本机登录态（支持明文与 $wbEncrypted 字段加密），
  * 所有操作按服务端状态幂等执行：
  *   - 旅行 arrived -> claim；idle 且未达每日上限 -> 读取 config 选地点 depart；traveling -> 跳过
+ *   - 盲盒（能量开 Buddy 盲盒）：猫猫在家（idle）且能量足够（affordable > 0）-> 按 max_open_count 开启
  *   - 连登档位 available -> redeem（默认兑换所有已解锁档位）；locked/claimed -> 跳过
  *   - 抽奖 chances > 0 且模块已开启 -> draw，直到次数用完
  *
@@ -85,7 +86,7 @@ function asInt(v) {
 
 async function handleTravel(call) {
   const r = await call(READ_HOST, "GET", "/activity/growth/buddy/travel/status");
-  if (!r.ok) { log("🐱 旅行状态查询失败：" + shortErr(r)); return; }
+  if (!r.ok) { log("🐱 旅行状态查询失败：" + shortErr(r)); return { state: "unknown", data: {}, ok: false }; }
   const d = r.data.data || {};
   let state = d.state || "unknown";
   const loc = d.location || {};
@@ -101,29 +102,16 @@ async function handleTravel(call) {
       state = "idle";
     } else {
       log("🐱 领取旅行奖励失败：" + shortErr(claim));
-      return;
+      return { state: "arrived", data: d, ok: false };
     }
   }
+  return { state, data: d, ok: true };
+}
 
-  if (state === "idle" && !d.daily_limit_reached) {
-    let locations = [];
-    const cfg = await call(READ_HOST, "GET", "/activity/growth/buddy/travel/config");
-    if (cfg.ok) locations = (cfg.data.data || cfg.data).locations || [];
-    if (!locations.length) {
-      log("🐱 未获取到可派遣地点，跳过派猫猫出行");
-      return;
-    }
-    const locId = locations[0].id;
-    const depart = await call(WRITE_HOST, "POST", "/activity/growth/buddy/travel/depart", { location_id: locId });
-    if (depart.ok) {
-      const dd = depart.data.data || {};
-      const dl = dd.location || locations[0] || {};
-      const name = dl.name || locId;
-      log(`🐱 已派猫猫前往「${name}」`);
-    } else {
-      log("🐱 派出旅行失败：" + shortErr(depart));
-    }
-  } else if (state === "traveling") {
+async function departTravel(call, travel) {
+  if (!travel) return;
+  if (travel.state === "traveling") {
+    const d = travel.data || {};
     const left = d.arrive_at && d.server_now ? Math.max(0, d.arrive_at - d.server_now) : null;
     if (left !== null) {
       const minutes = Math.max(1, Math.round(left / 60));
@@ -132,8 +120,86 @@ async function handleTravel(call) {
     } else {
       log("🐱 猫猫正在旅行中，跳过派遣");
     }
-  } else if (d.daily_limit_reached) {
+    return;
+  }
+  if (travel.state !== "idle") return;
+  if (travel.data && travel.data.daily_limit_reached) {
     log("🐱 今日猫猫出行次数已用完");
+    return;
+  }
+  let locations = [];
+  const cfg = await call(READ_HOST, "GET", "/activity/growth/buddy/travel/config");
+  if (cfg.ok) locations = (cfg.data.data || cfg.data).locations || [];
+  if (!locations.length) {
+    log("🐱 未获取到可派遣地点，跳过派猫猫出行");
+    return;
+  }
+  const locId = locations[0].id;
+  const depart = await call(WRITE_HOST, "POST", "/activity/growth/buddy/travel/depart", { location_id: locId });
+  if (depart.ok) {
+    const dd = depart.data.data || {};
+    const dl = dd.location || locations[0] || {};
+    const name = dl.name || locId;
+    log(`🐱 已派猫猫前往「${name}」`);
+  } else {
+    log("🐱 派出旅行失败：" + shortErr(depart));
+  }
+}
+
+function buddyLabel(item) {
+  const tpl = (item && item.template) || {};
+  const inst = (item && item.instance) || {};
+  const name = tpl.name || inst.name || "神秘 Buddy";
+  const rarity = tpl.rarity || inst.rarity || "";
+  return rarity ? `${name}（${rarity}）` : name;
+}
+
+async function handleBlindBox(call, travel) {
+  // 盲盒仅在猫猫在家（idle）时开启
+  if (!travel || travel.state !== "idle") {
+    log(`🧧 Buddy 盲盒跳过：猫猫不在家（当前状态：${travel && travel.state ? travel.state : "unknown"}）`);
+    return;
+  }
+  const q = await call(READ_HOST, "GET", "/activity/growth/buddy/quota");
+  if (!q.ok) { log("🧧 Buddy 盲盒额度查询失败：" + shortErr(q)); return; }
+  let d = q.data.data || {};
+  let affordable = asInt(d.affordable) || 0;
+  let balance = asInt(d.balance);
+  const cost = asInt(d.cost_per_open) || 10;
+  const maxOpen = Math.max(1, asInt(d.max_open_count) || 1);
+  if (affordable <= 0) {
+    log(`🧧 Buddy 盲盒：能量不足（余额 ${balance !== null ? balance : "?"}，每次消耗 ${cost}）`);
+    return;
+  }
+
+  let total = 0;
+  for (let round = 0; round < 5 && affordable > 0; round++) {
+    const count = Math.min(affordable, maxOpen);
+    const open = await call(WRITE_HOST, "POST", "/activity/growth/buddy/open", {
+      count,
+      client_token: crypto.randomUUID(),
+    });
+    if (!open.ok) { log("🧧 开启 Buddy 盲盒失败：" + shortErr(open)); break; }
+    const od = open.data.data || {};
+    const results = Array.isArray(od.results) ? od.results : [];
+    if (results.length) {
+      log(`🧧 开启 Buddy 盲盒 ×${count}，获得：${results.map(buddyLabel).join("、")}`);
+    } else {
+      const b = od.buddy;
+      const name = b && typeof b === "object" ? (b.name || "新 Buddy") : (b || od.name || "新 Buddy");
+      log(`🧧 开启 Buddy 盲盒 ×${count}，获得：${name}`);
+    }
+    total += results.length || count;
+
+    const next = await call(READ_HOST, "GET", "/activity/growth/buddy/quota");
+    if (!next.ok) break;
+    d = next.data.data || {};
+    affordable = asInt(d.affordable) || 0;
+    const nb = asInt(d.balance);
+    if (nb !== null) balance = nb;
+  }
+  if (total > 0) {
+    log(`🧧 Buddy 盲盒完成：本次共开启 ${total} 个，剩余能量 ${balance !== null ? balance : "?"}`);
   }
 }
 
@@ -202,7 +268,9 @@ async function handleLottery(call) {
   try {
     const auth = readAuth();
     const call = makeCaller(auth);
-    await handleTravel(call);
+    const travel = await handleTravel(call);
+    await handleBlindBox(call, travel);
+    await departTravel(call, travel);
     await handleStreak(call);
     await handleLottery(call);
   } catch (e) {

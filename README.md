@@ -1,6 +1,6 @@
 # WorkBuddyCloudComputer-Checikin
 
-> WorkBuddy 每日积分全自动工具：每日签到 + 派猫猫出行 + 连登奖励兑换 + 抽奖，支持作为 Skill 交给 Agent 自动创建定时任务。
+> WorkBuddy 每日积分全自动工具：每日签到 + 派猫猫出行 + 开启盲盒 + 连登奖励兑换 + 抽奖，支持作为 Skill 交给 Agent 自动创建定时任务。
 >
 > 灵感来源于 [Coco-katarina/workbuddy-checkin](https://github.com/Coco-katarina/workbuddy-checkin)。
 >
@@ -10,6 +10,7 @@
 
 - **每日签到**：自动领取 Buddy 加油站每日积分（100 积分/天，连续 7 天额外奖励），脚本幂等，已签到自动跳过。
 - **派猫猫出行**：`arrived` 状态先领取旅行奖励；`idle` 且未达每日上限时自动读取地点并派出；`traveling` 只报告预计返回时间。
+- **开启盲盒**：消耗能量开启 Buddy 盲盒（10 能量/次），猫猫在家且能量足够时按 `max_open_count` 自动开启并汇报获得的 Buddy 与稀有度。
 - **连登奖励兑换**：自动查询连续登录活跃地图，兑换状态为 `available` 的 7d / 14d / 28d 档位，`locked` / `claimed` 跳过。
 - **抽奖**：查询抽奖机会，抽奖模块开启且有机会时使用幂等 `client_token` 自动抽完。
 - **新版登录态兼容**：支持 WorkBuddy 桌面端 `$wbEncrypted` 字段加密（`suite 1 / sym-v1`），自动从本机桌面端读取静态 at-rest 密钥解密，不硬编码令牌。
@@ -29,7 +30,7 @@ WorkBuddyCloudComputer-Checikin/
 └── scripts/
     ├── decrypt-token.js         # 读取/解密本机登录态（明文 + $wbEncrypted 字段）
     ├── checkin.sh               # 每日签到（macOS / Linux / Git Bash）
-    ├── growth.js                # 派猫猫出行 / 连登兑换 / 抽奖
+    ├── growth.js                # 派猫猫出行 / 开启盲盒 / 连登兑换 / 抽奖
     ├── daily.sh                 # 每日任务统一入口：签到 + 成长计划
     ├── checkin.ps1              # Windows 签到脚本
     ├── setup.sh                 # macOS / Linux 环境检查
@@ -184,17 +185,17 @@ bash scripts/daily.sh
 
 ### 给 Agent 的一句话命令（沙箱安装 + 登录）
 
-> 请在当前 Linux 沙箱中安装并登录 WorkBuddy 桌面端：从 `https://www.workbuddy.cn/v2/update?platform=workbuddy-linux-x64-deb` 获取官方 `.deb` 并用 apt 安装，启动 `Xvfb :0` 后运行 `/opt/WorkBuddy/workbuddy --no-sandbox --disable-gpu`；若我上传了 `workbuddy-desktop.info`，把它放到 `~/.local/share/CodeBuddyExtension/Data/Public/auth/` 并重启应用，否则在应用里点击 Sign In 复制登录链接发给我扫码；确认登录态文件生成后，在 `~/.codebuddy/skills/workbuddy-checkin` 运行 `bash scripts/daily.sh` 验证签到、派猫猫出行、连登兑换和抽奖都能通过。
+> 请在当前 Linux 沙箱中安装并登录 WorkBuddy 桌面端：从 `https://www.workbuddy.cn/v2/update?platform=workbuddy-linux-x64-deb` 获取官方 `.deb` 并用 apt 安装，启动 `Xvfb :0` 后运行 `/opt/WorkBuddy/workbuddy --no-sandbox --disable-gpu`；若我上传了 `workbuddy-desktop.info`，把它放到 `~/.local/share/CodeBuddyExtension/Data/Public/auth/` 并重启应用，否则在应用里点击 Sign In 复制登录链接发给我扫码；确认登录态文件生成后，在 `~/.codebuddy/skills/workbuddy-checkin` 运行 `bash scripts/daily.sh` 验证签到、派猫猫出行、开启盲盒、连登兑换和抽奖都能通过。
 
 ## 给 Agent 的一句话命令
 
 将下面整句发给 WorkBuddy Agent，即可完成“安装并配置技能 + 实测一次 + 创建每日定时任务”：
 
-> 请把 https://github.com/MXDexRazero/WorkBuddyCloudComputer-Checikin 克隆到 ~/.codebuddy/skills/workbuddy-checkin 并安装为 WorkBuddy 技能，实测一次每日签到、派猫猫出行、连登奖励兑换和抽奖，然后创建每天 09:00、12:00、15:00、18:00、21:00 执行的定时任务。
+> 请把 https://github.com/MXDexRazero/WorkBuddyCloudComputer-Checikin 克隆到 ~/.codebuddy/skills/workbuddy-checkin 并安装为 WorkBuddy 技能，实测一次每日签到、派猫猫出行、开启盲盒、连登奖励兑换和抽奖，然后创建每天 09:00、12:00、15:00、18:00、21:00 执行的定时任务。
 
 如果技能已经安装，只需说：
 
-> 请加载 ~/.codebuddy/skills/workbuddy-checkin/SKILL.md，帮我执行一次 WorkBuddy 每日积分任务（签到 + 派猫猫出行 + 连登兑换 + 抽奖）并汇报结果。
+> 请加载 ~/.codebuddy/skills/workbuddy-checkin/SKILL.md，帮我执行一次 WorkBuddy 每日积分任务（签到 + 派猫猫出行 + 开启盲盒 + 连登兑换 + 抽奖）并汇报结果。
 
 ## 使用方法
 
@@ -206,7 +207,7 @@ bash scripts/daily.sh
 
 依次执行：
 1. `checkin.sh`：查询今日签到状态，未签到则领取，已签到幂等跳过；
-2. `growth.js`：猫猫旅行状态机（领奖 → 派出）→ 连登兑换 → 抽奖。
+2. `growth.js`：猫猫旅行状态机（领奖）→ 开启盲盒（能量开 Buddy 盲盒）→ 派出旅行 → 连登兑换 → 抽奖。
 
 ### 单独运行
 
@@ -214,7 +215,7 @@ bash scripts/daily.sh
 # 只签到
 bash scripts/checkin.sh
 
-# 只执行成长计划（猫猫出行 / 连登兑换 / 抽奖）
+# 只执行成长计划（猫猫出行 / 开启盲盒 / 连登兑换 / 抽奖）
 node scripts/growth.js
 ```
 
@@ -224,7 +225,7 @@ node scripts/growth.js
 
 - 09:00 领取前一天的旅行奖励，并可派出新一趟；
 - 12:00 / 15:00 / 18:00 / 21:00 自动领取已到达的旅行奖励；到达后若当日仍可派出则继续派出；
-- 连登档位解锁、抽奖次数到账后，会在后续触发中自动兑换/抽奖；
+- 连登档位解锁、抽奖次数到账后，会在后续触发中自动兑换/抽奖；能量攒够且猫猫在家时会自动开盲盒；
 - 所有写操作都有服务端状态校验，重复触发不会重复领奖。
 
 WorkBuddy 自动化任务可直接使用上面的“给 Agent 的一句话命令”创建；也可使用系统 cron（替换为实际路径）：
@@ -243,13 +244,15 @@ WorkBuddy 自动化任务可直接使用上面的“给 Agent 的一句话命令
 | 旅行配置/地点 | GET | `/v2/activity/growth/buddy/travel/config` |
 | 领取旅行奖励 | POST | `/v2/activity/growth/buddy/travel/claim` |
 | 派出旅行 | POST | `/v2/activity/growth/buddy/travel/depart` |
+| 盲盒额度（能量/可开次数） | GET | `/v2/activity/growth/buddy/quota` |
+| 开启 Buddy 盲盒 | POST | `/v2/activity/growth/buddy/open` |
 | 连登兑换状态 | GET | `/v2/activity/growth/redeem/summary` |
 | 连登兑换 | POST | `/v2/activity/growth/redeem` |
 | 抽奖状态 | GET | `/v2/activity/growth/lottery/summary` |
 | 抽奖 | POST | `/v2/activity/growth/lottery/draw` |
 
 - 读接口走 `www.codebuddy.cn`，写接口走 `www.codebuddy.cn`（环境变量 `WORKBUDDY_GROWTH_DOMAIN` / `WORKBUDDY_GROWTH_WRITE_DOMAIN` 可覆盖）。
-- 兑换与抽奖请求携带 UUID 形式的 `client_token`，保证幂等。
+- 兑换、抽奖与开盲盒请求携带 UUID 形式的 `client_token`，保证幂等。
 - 所有请求只使用本机登录态中的 `accessToken`、`X-User-Id`，不向任何第三方发送凭据。
 
 ## 安全说明
@@ -257,7 +260,7 @@ WorkBuddy 自动化任务可直接使用上面的“给 Agent 的一句话命令
 - **令牌不落盘、不回显、不写入日志**：`decrypt-token.js` 仅在内存中输出令牌给调用方管道消费。
 - **严禁提交/分享令牌**：`workbuddy-desktop.info` 等同于你的账号密码，请勿上传到仓库或聊天工具。
 - **脚本只访问 WorkBuddy 官方接口**：`copilot.tencent.com`、`www.codebuddy.cn`、`www.workbuddy.cn`。
-- 定时任务只记录签到/旅行/兑换/抽奖的结果（积分、天数、奖品），不记录 token。
+- 定时任务只记录签到/旅行/盲盒/兑换/抽奖的结果（积分、天数、奖品、Buddy），不记录 token。
 
 ## 致谢
 

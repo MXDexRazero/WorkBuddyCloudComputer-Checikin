@@ -1,7 +1,7 @@
 ---
 name: workbuddy-checkin
-description: WorkBuddy 每日积分自动赚取：每日签到、派猫猫旅行、连登奖励兑换、抽奖。自动解密本地登录令牌（支持明文与 $wbEncrypted 字段加密），调用官方接口完成签到与成长中心玩法，支持配置定时任务。触发词：WorkBuddy 签到、每日积分、派猫猫出行、猫猫旅行、连登兑换、抽奖、check-in、credits。
-version: "1.1.0"
+description: WorkBuddy 每日积分自动赚取：每日签到、派猫猫旅行、开启盲盒、连登奖励兑换、抽奖。自动解密本地登录令牌（支持明文与 $wbEncrypted 字段加密），调用官方接口完成签到与成长中心玩法，支持配置定时任务。触发词：WorkBuddy 签到、每日积分、派猫猫出行、猫猫旅行、开启盲盒、开盲盒、连登兑换、抽奖、check-in、credits。
+version: "1.2.0"
 license: MIT
 ---
 
@@ -38,7 +38,7 @@ workbuddy-checkin/
 └── scripts/
     ├── decrypt-token.js        # 解密令牌（跨平台，支持明文与 $wbEncrypted 字段加密）
     ├── checkin.sh              # 每日签到（macOS / Linux / Git Bash）
-    ├── growth.js               # 成长计划：派猫猫旅行 / 连登兑换 / 抽奖
+    ├── growth.js               # 成长计划：派猫猫旅行 / 开启盲盒 / 连登兑换 / 抽奖
     ├── daily.sh                # 每日任务入口：签到 + 成长计划
     ├── checkin.ps1             # Windows PowerShell
     ├── setup.sh                # macOS / Linux 一键安装
@@ -47,11 +47,12 @@ workbuddy-checkin/
 
 `logs/` 目录运行后自动创建，存放签到日志。
 
-## 成长计划自动化（派猫猫旅行 / 连登兑换 / 抽奖）
+## 成长计划自动化（派猫猫旅行 / 开启盲盒 / 连登兑换 / 抽奖）
 
 运行 `bash scripts/daily.sh` 会先执行每日签到，再执行 `node scripts/growth.js`：
 
 - **派猫猫旅行**：`arrived` 先领奖；`idle` 且未达每日上限时读取旅行配置并派出；`traveling` 只报告预计返回时间。
+- **开启盲盒**：查询 `/activity/growth/buddy/quota`，猫猫在家（`idle`）且 `affordable > 0` 时调用 `/activity/growth/buddy/open`（`count=min(affordable, max_open_count)`，每次 10 能量），汇报获得的 Buddy 名称与稀有度；能量不足或旅行中跳过。
 - **连登兑换**：查询 `/activity/growth/redeem/summary`，仅兑换状态为 `available` 的 7d/14d/28d 档位，`locked`/`claimed` 跳过。
 - **抽奖**：查询 `/activity/growth/lottery/summary`，模块开启且有机会时用 `client_token` 抽完为止。
 - 读接口走 `www.codebuddy.cn`，写接口走 `www.codebuddy.cn`；写操作不自动重试，避免重复领取。
