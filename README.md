@@ -3,6 +3,8 @@
 > WorkBuddy 每日积分全自动工具：每日签到 + 派猫猫出行 + 连登奖励兑换 + 抽奖，支持作为 Skill 交给 Agent 自动创建定时任务。
 >
 > 灵感来源于 [Coco-katarina/workbuddy-checkin](https://github.com/Coco-katarina/workbuddy-checkin)。
+>
+> **关联关键词**：workbuddy、自动签到、工作伙伴、签到、skill
 
 ## 功能
 
