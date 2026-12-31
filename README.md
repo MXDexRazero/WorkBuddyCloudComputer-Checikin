@@ -81,6 +81,111 @@ node scripts/decrypt-token.js 2>/dev/null | head -n 3 | cut -d: -f1
 bash scripts/daily.sh
 ```
 
+## 在 Linux 沙箱中安装 WorkBuddy Desktop 并登录
+
+> 适用场景：当前环境只有命令行 / 无桌面，需要让 Agent 在沙箱内安装 WorkBuddy 桌面端、完成登录，再运行签到脚本。
+
+### 步骤 1：安装官方桌面端（.deb）
+
+```bash
+sudo apt-get update
+sudo apt-get install -y curl ca-certificates
+URL=$(curl -fsSL "https://www.workbuddy.cn/v2/update?platform=workbuddy-linux-x64-deb" \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['url'])")
+echo "$URL"
+curl -fL "$URL" -o /tmp/workbuddy.deb
+sudo apt-get install -y /tmp/workbuddy.deb
+```
+
+安装完成后确认：
+
+```bash
+ls -l /opt/WorkBuddy/workbuddy /usr/bin/workbuddy
+```
+
+### 步骤 2：无头环境启动应用
+
+```bash
+sudo apt-get install -y xvfb xdotool xclip
+Xvfb :0 -screen 0 1440x900x24 -nolisten tcp &
+DISPLAY=:0 /opt/WorkBuddy/workbuddy --no-sandbox --disable-gpu &
+```
+
+说明：
+- 以 root 运行 Electron 必须加 `--no-sandbox`；虚拟显示下建议加 `--disable-gpu`；
+- 等待 15–20 秒让登录页加载完成；如果窗口空白，可删除/备份 `~/.workbuddy/app` 缓存后重试；
+- 确认进程和窗口：
+
+```bash
+pgrep -af '/opt/WorkBuddy/workbuddy'
+DISPLAY=:0 xwininfo -root -tree | grep -i workbuddy | head -3
+```
+
+### 步骤 3：登录（二选一）
+
+#### 方式 A：扫码登录（推荐 Agent 配合用户完成）
+
+1. 在应用登录页点击 **Sign In**；
+2. 在弹出的提示框中点击 **Copy Login Link**，登录链接会被写入剪贴板；
+3. Agent 读取剪贴板并交给用户（或打开链接截图二维码给用户）：
+
+```bash
+# 读取登录链接（xclip 需要 DISPLAY=:0）
+DISPLAY=:0 xclip -o -selection clipboard > /tmp/wb_login_url.txt
+cat /tmp/wb_login_url.txt
+```
+
+4. 让用户在**自己的电脑浏览器**打开该链接，用微信扫描页面二维码并在手机上点「确认登录」；
+5. 二维码有效期约 2 分钟，应用等待约 5 分钟；过期后重新点击 Sign In 生成新链接即可；
+6. 登录成功后检查认证文件是否生成：
+
+```bash
+ls -la ~/.local/share/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info
+```
+
+#### 方式 B：复用已登录电脑的认证文件（最省事，沙箱推荐）
+
+如果本机（Windows / macOS）已经登录 WorkBuddy 桌面端，可直接复制该认证文件到沙箱：
+
+- Windows：`%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\workbuddy-desktop.info`
+- macOS：`~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info`
+
+把文件上传到沙箱后放到 **Linux 实际使用路径**（注意不是 `~/.config`）：
+
+```bash
+mkdir -p ~/.local/share/CodeBuddyExtension/Data/Public/auth
+cp /root/uploads/workbuddy-desktop.info \
+  ~/.local/share/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info
+chmod 600 ~/.local/share/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info
+```
+
+然后重新启动桌面端（先结束旧进程再启动）：
+
+```bash
+pkill -f '/opt/WorkBuddy/workbuddy' || true
+DISPLAY=:0 /opt/WorkBuddy/workbuddy --no-sandbox --disable-gpu > /tmp/workbuddy.log 2>&1 &
+```
+
+等待约 15–20 秒，桌面端会直接进入已登录界面。新版桌面端 `workbuddy-desktop.info` 中的令牌是 `$wbEncrypted` 字段加密格式，本仓库 `scripts/decrypt-token.js` 已兼容解密，无需降级旧版。
+
+### 步骤 4：验证登录态
+
+```bash
+cd ~/.codebuddy/skills/workbuddy-checkin
+node scripts/decrypt-token.js 2>/dev/null | awk -F: '/^DECRYPT_RESULT:/{print "token_ok len=" length($2)}'
+node scripts/decrypt-token.js 2>/dev/null | grep -E '^ACCOUNT_UID:'
+```
+
+看到 `token_ok len=...` 和 `ACCOUNT_UID:...` 即表示登录成功；随后可直接：
+
+```bash
+bash scripts/daily.sh
+```
+
+### 给 Agent 的一句话命令（沙箱安装 + 登录）
+
+> 请在当前 Linux 沙箱中安装并登录 WorkBuddy 桌面端：从 `https://www.workbuddy.cn/v2/update?platform=workbuddy-linux-x64-deb` 获取官方 `.deb` 并用 apt 安装，启动 `Xvfb :0` 后运行 `/opt/WorkBuddy/workbuddy --no-sandbox --disable-gpu`；若我上传了 `workbuddy-desktop.info`，把它放到 `~/.local/share/CodeBuddyExtension/Data/Public/auth/` 并重启应用，否则在应用里点击 Sign In 复制登录链接发给我扫码；确认登录态文件生成后，在 `~/.codebuddy/skills/workbuddy-checkin` 运行 `bash scripts/daily.sh` 验证签到、派猫猫出行、连登兑换和抽奖都能通过。
+
 ## 给 Agent 的一句话命令
 
 将下面整句发给 WorkBuddy Agent，即可完成“安装并配置技能 + 实测一次 + 创建每日定时任务”：
